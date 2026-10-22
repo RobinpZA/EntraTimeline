@@ -32,7 +32,7 @@ function Start-EntraTimeline {
     Write-Host '  ┌──────────────────────────────────────────────┐' -ForegroundColor Cyan
     Write-Host ("  │ {0,-44}│" -f "EntraTimeline  v$v") -ForegroundColor Cyan
     Write-Host '  │   Entra ID Activity Timeline Viewer          │' -ForegroundColor Cyan
-    Write-Host '  │   Author: Robin Pieterse · Turrito Networks  │' -ForegroundColor Cyan
+    Write-Host '  │   Author: Robin Pieterse                     │' -ForegroundColor Cyan
     Write-Host '  └──────────────────────────────────────────────┘' -ForegroundColor Cyan
     Write-Host ''
 

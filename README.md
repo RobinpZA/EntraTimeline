@@ -157,4 +157,4 @@ pull request.
 
 ## License
 
-MIT · Robin Pieterse · Turrito Networks
+MIT · Robin Pieterse
