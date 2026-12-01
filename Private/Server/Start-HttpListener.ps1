@@ -2,6 +2,20 @@ function Start-HttpListener {
     <#
     .SYNOPSIS
         Starts a local HTTP listener on 127.0.0.1. Tries ports in the configured range.
+    .DESCRIPTION
+        Generates the per-session access token (stored in ServerState.Token) that every
+        /api/* request must present as a cookie. The returned Url carries the token so the
+        first browser visit can exchange it for the cookie; BaseUrl is the plain address.
+    .PARAMETER Port
+        A specific port to bind. Overrides the range.
+    .PARAMETER PortRangeStart
+        First port to try. Default 8470.
+    .PARAMETER PortRangeEnd
+        Last port to try. Default 8479.
+    .OUTPUTS
+        Hashtable — Listener, Port, BaseUrl and the tokenized launch Url.
+    .EXAMPLE
+        $server = Start-HttpListener -PortRangeStart 8470 -PortRangeEnd 8479
     #>
     [CmdletBinding()]
     param(
@@ -32,7 +46,12 @@ function Start-HttpListener {
         throw "Could not bind to any port in range $PortRangeStart-$PortRangeEnd."
     }
 
-    $url = "http://127.0.0.1:$boundPort/"
+    $baseUrl = "http://127.0.0.1:$boundPort/"
+
+    # A fresh token per run: anything that can reach the loopback port (other local users,
+    # other processes) cannot read tenant data without the URL printed in this console.
+    $script:ServerState.Token = New-SessionToken
+    $url = "${baseUrl}?token=$($script:ServerState.Token)"
 
     $line1  = "EntraTimeline is running on $url"
     $line2  = 'Press Ctrl+C to stop'
@@ -55,6 +74,7 @@ function Start-HttpListener {
     return @{
         Listener = $listener
         Port     = $boundPort
+        BaseUrl  = $baseUrl
         Url      = $url
     }
 }

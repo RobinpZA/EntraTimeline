@@ -9,6 +9,8 @@ Import-Module (Join-Path $PSScriptRoot '..\EntraTimeline.psd1') -Force
     param($p)
     $server = Start-HttpListener -Port $p
     $script:Listener = $server.Listener
+    # Open this tokenized URL to get the session cookie for /api/* calls.
+    Write-Host "HARNESS-URL $($server.Url)"
     try {
         Invoke-ListenerLoop -Listener $server.Listener
     } finally {

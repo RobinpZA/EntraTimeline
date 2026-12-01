@@ -348,6 +348,7 @@ function Write-ErrorResponse {
 
     $safeMessage = switch ($StatusCode) {
         400 { $Message }
+        401 { $Message }
         403 { 'Forbidden' }
         404 { $Message }
         405 { $Message }

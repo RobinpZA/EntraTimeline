@@ -1,12 +1,19 @@
 /* ── API client ───────────────────────────────────────────────────────── */
 const API = {
+  // Throws the server's message. A 401 means the session cookie is missing or the server
+  // was restarted (new token), so fall back to a plain instruction if the body is unreadable.
+  async _fail(res) {
+    const err = await res.json().catch(() => ({ message: res.statusText }));
+    if (res.status === 401) {
+      throw new Error(err.message || 'Session expired or not authorised. Use the URL printed in the console.');
+    }
+    throw new Error(err.message ?? `HTTP ${res.status}`);
+  },
+
   // `signal` lets a caller abort a request a newer one has superseded.
   async _get(url, signal) {
     const res = await fetch(url, { headers: { 'Accept': 'application/json' }, signal });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({ message: res.statusText }));
-      throw new Error(err.message ?? `HTTP ${res.status}`);
-    }
+    if (!res.ok) await this._fail(res);
     return res.json();
   },
 
@@ -16,10 +23,7 @@ const API = {
       method: 'POST',
       headers: { 'Accept': 'application/json', 'X-EntraTimeline': '1' }
     });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({ message: res.statusText }));
-      throw new Error(err.message ?? `HTTP ${res.status}`);
-    }
+    if (!res.ok) await this._fail(res);
     return res.json();
   },
 
