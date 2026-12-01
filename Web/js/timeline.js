@@ -536,7 +536,11 @@ const Timeline = (() => {
     tl.on('rangechanged', () => {
       applyShading();
       renderDensity();
-      updateMinimapWindow();
+      // On first load the minimap can render before the centre panel has a
+      // width, and bails out; nothing else redraws it until a resize. Catch up
+      // here, on the first range change after layout.
+      if (miniTrack?.style && !miniTrack.style.width) renderMinimap();
+      else updateMinimapWindow();
     });
 
     // Clusters are rebuilt during redraw; 'changed' is the first point at which
