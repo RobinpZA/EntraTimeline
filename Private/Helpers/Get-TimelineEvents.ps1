@@ -8,6 +8,9 @@ function Get-TimelineEvents {
         per-runspace via a shim and replayed through the real logger; warnings are also
         returned so the portal can tell the operator when a lane came back short.
 
+        Concurrent calls for the same tenant and cache key share one collection through
+        ServerState (see Get-InFlightEntry); each caller still applies its own MaxEvents.
+
         A collection that stopped early is NOT cached — caching a partial timeline for
         15 minutes would hide the gap behind a "Cached" badge.
     .PARAMETER UserId
@@ -51,87 +54,116 @@ function Get-TimelineEvents {
         }
     }
 
-    $events   = [System.Collections.Generic.List[object]]::new()
-    $warnings = [System.Collections.Generic.List[string]]::new()
-    $graphDir = Join-Path $script:TimelineRoot 'Private\Graph'
-    $logBag   = [System.Collections.Concurrent.ConcurrentQueue[object]]::new()
-    $complete = $true
-
-    # Pooled runspaces get Microsoft.Graph.Authentication but not this module, so the
-    # shared request/paging helpers are dot-sourced alongside each collector script.
-    $retryPath = Join-Path $graphDir 'Invoke-GraphRequestWithRetry.ps1'
-    $pool      = Get-CollectorRunspacePool
-
-    $collectors = @(
-        @{ Category = 'SignIn';       Script = 'Get-SignInLogs.ps1';       Fn = 'Get-SignInLogs'
-           Extra    = @{ IncludeNonInteractive = [bool]$IncludeNonInteractive } }
-        @{ Category = 'Audit';        Script = 'Get-DirectoryAudits.ps1';  Fn = 'Get-DirectoryAudits';  Extra = @{} }
-        @{ Category = 'Risk';         Script = 'Get-RiskDetections.ps1';   Fn = 'Get-RiskDetections';   Extra = @{} }
-        @{ Category = 'Provisioning'; Script = 'Get-ProvisioningLogs.ps1'; Fn = 'Get-ProvisioningLogs'; Extra = @{} }
-    )
-
-    $workers = foreach ($c in $collectors) {
-        $ps = [powershell]::Create()
-        $ps.RunspacePool = $pool
-        $null = $ps.AddScript({
-            param($retryPath, $scriptPath, $fnName, $userId, $days, $extra, $logBag)
-            function Write-TimelineLog {
-                param([string]$Level, [string]$Message, [string]$Source = 'EntraTimeline')
-                $logBag.Enqueue([PSCustomObject]@{ Level = $Level; Message = $Message; Source = $Source })
+    # Concurrent requests for the same tenant+key (double click, second tab, export while
+    # viewing) would each run all four Graph collectors. ServerState is the only state
+    # shared across request workers, so the first caller registers an in-flight entry and
+    # later callers wait for its result instead. A refresh joins too: an in-flight
+    # collection is already fresh. Unit tests dot-source this without ServerState — no sharing.
+    $slot      = $null
+    $flightKey = "$tenantId|$cacheKey"
+    if ($script:ServerState) {
+        $slot = Get-InFlightEntry -State $script:ServerState -Key $flightKey
+        if (-not $slot.Owner) {
+            $null   = $slot.Entry.Done.Wait([TimeSpan]::FromMinutes(5))
+            $shared = $slot.Entry.Result
+            if ($shared) {
+                return New-TimelineResult -All @($shared.All) -Cached $false -Complete $shared.Complete `
+                    -MaxEvents $MaxEvents -Warnings $shared.Warnings
             }
-            . $retryPath
-            . $scriptPath
-            & $fnName -UserId $userId -Days $days @extra
-        }).
-            AddArgument($retryPath).
-            AddArgument((Join-Path $graphDir $c.Script)).
-            AddArgument($c.Fn).
-            AddArgument($UserId).
-            AddArgument($Days).
-            AddArgument($c.Extra).
-            AddArgument($logBag)
-
-        [PSCustomObject]@{ Category = $c.Category; PS = $ps; Handle = $ps.BeginInvoke() }
-    }
-
-    foreach ($w in $workers) {
-        try {
-            $payload = @($w.PS.EndInvoke($w.Handle))[0]
-            if (-not $payload.Complete) { $complete = $false }
-
-            foreach ($item in $payload.Items) {
-                $normalized = ConvertTo-TimelineEvent -InputObject $item -Category $w.Category
-                foreach ($e in $normalized) { $events.Add($e) }
-            }
-        } catch {
-            $complete = $false
-            $warnings.Add("$($w.Category) collection failed: $($_.Exception.Message)")
-            Write-TimelineLog -Level Warning -Message "$($w.Category) collection error: $($_.Exception.Message)"
-        } finally {
-            $w.PS.Dispose()
+            # The owner failed (or we timed out) — collect for ourselves, unshared.
+            $slot = $null
         }
     }
 
-    $entry = $null
-    while ($logBag.TryDequeue([ref]$entry)) {
-        Write-TimelineLog -Level $entry.Level -Message $entry.Message -Source $entry.Source
-        if ($entry.Level -eq 'Warning') { $warnings.Add($entry.Message) }
+    $shared = $null
+    try {
+        $events   = [System.Collections.Generic.List[object]]::new()
+        $warnings = [System.Collections.Generic.List[string]]::new()
+        $graphDir = Join-Path $script:TimelineRoot 'Private\Graph'
+        $logBag   = [System.Collections.Concurrent.ConcurrentQueue[object]]::new()
+        $complete = $true
+
+        # Pooled runspaces get Microsoft.Graph.Authentication but not this module, so the
+        # shared request/paging helpers are dot-sourced alongside each collector script.
+        $retryPath = Join-Path $graphDir 'Invoke-GraphRequestWithRetry.ps1'
+        $pool      = Get-CollectorRunspacePool
+
+        $collectors = @(
+            @{ Category = 'SignIn';       Script = 'Get-SignInLogs.ps1';       Fn = 'Get-SignInLogs'
+               Extra    = @{ IncludeNonInteractive = [bool]$IncludeNonInteractive } }
+            @{ Category = 'Audit';        Script = 'Get-DirectoryAudits.ps1';  Fn = 'Get-DirectoryAudits';  Extra = @{} }
+            @{ Category = 'Risk';         Script = 'Get-RiskDetections.ps1';   Fn = 'Get-RiskDetections';   Extra = @{} }
+            @{ Category = 'Provisioning'; Script = 'Get-ProvisioningLogs.ps1'; Fn = 'Get-ProvisioningLogs'; Extra = @{} }
+        )
+
+        $workers = foreach ($c in $collectors) {
+            $ps = [powershell]::Create()
+            $ps.RunspacePool = $pool
+            $null = $ps.AddScript({
+                param($retryPath, $scriptPath, $fnName, $userId, $days, $extra, $logBag)
+                function Write-TimelineLog {
+                    param([string]$Level, [string]$Message, [string]$Source = 'EntraTimeline')
+                    $logBag.Enqueue([PSCustomObject]@{ Level = $Level; Message = $Message; Source = $Source })
+                }
+                . $retryPath
+                . $scriptPath
+                & $fnName -UserId $userId -Days $days @extra
+            }).
+                AddArgument($retryPath).
+                AddArgument((Join-Path $graphDir $c.Script)).
+                AddArgument($c.Fn).
+                AddArgument($UserId).
+                AddArgument($Days).
+                AddArgument($c.Extra).
+                AddArgument($logBag)
+
+            [PSCustomObject]@{ Category = $c.Category; PS = $ps; Handle = $ps.BeginInvoke() }
+        }
+
+        foreach ($w in $workers) {
+            try {
+                $payload = @($w.PS.EndInvoke($w.Handle))[0]
+                if (-not $payload.Complete) { $complete = $false }
+
+                foreach ($item in $payload.Items) {
+                    $normalized = ConvertTo-TimelineEvent -InputObject $item -Category $w.Category
+                    foreach ($e in $normalized) { $events.Add($e) }
+                }
+            } catch {
+                $complete = $false
+                $warnings.Add("$($w.Category) collection failed: $($_.Exception.Message)")
+                Write-TimelineLog -Level Warning -Message "$($w.Category) collection error: $($_.Exception.Message)"
+            } finally {
+                $w.PS.Dispose()
+            }
+        }
+
+        $entry = $null
+        while ($logBag.TryDequeue([ref]$entry)) {
+            Write-TimelineLog -Level $entry.Level -Message $entry.Message -Source $entry.Source
+            if ($entry.Level -eq 'Warning') { $warnings.Add($entry.Message) }
+        }
+
+        # Sort on parsed dates — Graph mixes '...:00Z' and '...:00.1234567Z' forms, which do
+        # not order correctly as plain strings.
+        $sorted = @($events | Sort-Object -Descending -Property @{
+            Expression = { if ($_.timestamp) { [datetime]$_.timestamp } else { [datetime]::MinValue } }
+        })
+
+        if ($complete) {
+            Set-CachedData -TenantId $tenantId -Key $cacheKey -Data $sorted -TtlMinutes 15
+        } else {
+            Write-TimelineLog -Level Warning -Message "Timeline for $UserId incomplete — not cached"
+        }
+
+        $shared = [PSCustomObject]@{ All = $sorted; Complete = $complete; Warnings = @($warnings) }
+
+        return New-TimelineResult -All $sorted -Cached $false -Complete $complete `
+            -MaxEvents $MaxEvents -Warnings $warnings
+    } finally {
+        # Always release waiters, even if collection threw, so none stay wedged.
+        if ($slot) { Complete-InFlightEntry -State $script:ServerState -Key $flightKey -Entry $slot.Entry -Result $shared }
     }
-
-    # Sort on parsed dates — Graph mixes '...:00Z' and '...:00.1234567Z' forms, which do
-    # not order correctly as plain strings.
-    $sorted = @($events | Sort-Object -Descending -Property @{
-        Expression = { if ($_.timestamp) { [datetime]$_.timestamp } else { [datetime]::MinValue } }
-    })
-
-    if ($complete) {
-        Set-CachedData -TenantId $tenantId -Key $cacheKey -Data $sorted -TtlMinutes 15
-    } else {
-        Write-TimelineLog -Level Warning -Message "Timeline for $UserId incomplete — not cached"
-    }
-
-    return New-TimelineResult -All $sorted -Cached $false -Complete $complete `
-        -MaxEvents $MaxEvents -Warnings $warnings
 }
 
 function New-TimelineResult {
