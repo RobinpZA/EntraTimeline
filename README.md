@@ -7,9 +7,20 @@ from a PowerShell module.
 
 ## Screenshots
 
+Shown with synthetic demo data (contoso.example); no real tenant data.
+
+**Timeline** — five lanes over 30 days, with the activity strip above and the
+overview below. Failures are red squares, warnings amber, successes hollow.
+
 ![Timeline view](docs/images/timeline-view.png)
 
+**Detail panel** — a failed sign-in with its Conditional Access results.
+
 ![Detail panel](docs/images/detail-panel.png)
+
+**Table** — the same filtered set as a sortable list.
+
+![Table view](docs/images/table-view.png)
 
 ## Features
 
@@ -28,8 +39,8 @@ from a PowerShell module.
   an app, a device or a policy name without leaving the view.
 - **Everything in UTC** — axis, tooltips, detail panel and captions, marked with a
   UTC badge in the header. Mixed zones make an investigation lie to you.
-- **Type-ahead user search** (fully keyboard-driven), category filtering via stat
-  cards (click to solo, shift-click to add), a failures-only toggle, and a 1–30 day
+- **Type-ahead user search** (fully keyboard-driven), category filtering via the
+  category chips (click to solo, shift-click to add), a failures-only toggle, and a 1–30 day
   range (see *Retention* below).
 - **Non-interactive sign-ins** — off by default, one toggle away. v1.0 Graph returns
   only interactive and successful federated sign-ins; the toggle adds token refreshes
@@ -66,7 +77,8 @@ from a PowerShell module.
   load time is bounded by the slowest call rather than the sum. The first few
   requests after startup warm the pool (each worker imports the module once).
 - **Fully offline-capable assets** — vis-timeline and Bootstrap Icons are vendored
-  under `Web/vendor/` (only the Google Fonts request leaves the machine).
+  under `Web/vendor/`, and the UI uses system fonts, so the portal page makes no
+  requests to the internet from the browser.
 
 ## Requirements
 
