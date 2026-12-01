@@ -407,6 +407,8 @@
 
   function onGlobalKeydown(e) {
     if (e.key === 'Escape') {
+      // An open menu takes the Escape on its own; the panel stays put.
+      if (document.querySelector('details.menu[open]')) { closeMenus(); return; }
       if (!shortcutsModal.classList.contains('hidden')) { toggleShortcuts(false); return; }
       DetailPanel.hide();
       return;
@@ -795,7 +797,7 @@
 
   /* ── Menus ────────────────────────────────────────────────────────────
      <details> menus stay open after a choice and on outside clicks; close them
-     on both, and on Escape.                                                */
+     on both. Escape is handled in onGlobalKeydown.                                                */
   function closeMenus(except) {
     document.querySelectorAll('details.menu[open]').forEach(m => { if (m !== except) m.open = false; });
   }
@@ -804,7 +806,6 @@
     if (e.target.closest('.menu-item')) { closeMenus(); return; }
     closeMenus(menu);
   });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenus(); });
 
   /* ── Boot ─────────────────────────────────────────────────────────────*/
   if (document.readyState === 'loading') {

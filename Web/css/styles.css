@@ -350,21 +350,7 @@ body { display: flex; flex-direction: column; }
   z-index: 5;
 }
 
-/* ── Profile card ──────────────────────────────────────────────────────── */
-.profile-card {
-  flex-shrink: 0;
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow);
-  padding: 16px 20px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  flex-wrap: wrap;
-}
-
+/* ── Identity ──────────────────────────────────────────────────────────── */
 .profile-identity { display: flex; align-items: center; gap: 16px; min-width: 0; }
 
 .profile-avatar {
@@ -414,25 +400,9 @@ body { display: flex; flex-direction: column; }
 .copy-btn { font-size: 13px; }
 .copy-btn.copied { color: var(--success); }
 
-/* Wraps rather than overflows: the caption at the end of this row grows with
-   the loaded range, and a narrow window — or an open detail panel — used to
-   push it straight out through the side of the card. */
-.profile-controls {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
-  min-width: 0;
-}
-
 /* Last line of defence once the row has already wrapped: shrink and ellipsize
    rather than overflow. app.js mirrors the text into the title attribute, so
    nothing is lost when it truncates. */
-/* Controls keep their intrinsic width so the row wraps instead of squeezing
-   them — "Non-interactive" was folding onto two lines inside its own button. */
-.profile-controls > .btn,
-.profile-controls > .ctrl-label { flex-shrink: 0; }
-
 .data-source {
   flex: 0 1 auto;
   min-width: 0;
@@ -1537,7 +1507,7 @@ kbd {
 
   /* Interactive chrome has no meaning on paper */
   .app-header, .detail-panel, .toast-container, .modal-overlay,
-  .loading-inline, .profile-controls, .banner-close, .empty-actions,
+  .loading-inline, .banner-close, .empty-actions,
   #timeline-wrap, .copy-btn, .table-note { display: none !important; }
 
   .app-main, .workspace {
