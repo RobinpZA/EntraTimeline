@@ -8,7 +8,6 @@
   <script src="/vendor/vis-timeline/vis-timeline-graph2d.min.js"></script>
   <link  href="/vendor/vis-timeline/vis-timeline-graph2d.min.css" rel="stylesheet">
   <link  href="/vendor/bootstrap-icons/bootstrap-icons.min.css" rel="stylesheet">
-  <link  href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link  href="/css/styles.css" rel="stylesheet">
 </head>
 <body>
@@ -38,18 +37,20 @@
         <i class="bi bi-building"></i>
         <span id="tenant-name">Not connected</span>
       </div>
-      <button id="shortcuts-btn" class="btn btn-ghost" title="Keyboard shortcuts (?)"
+      <button id="shortcuts-btn" class="btn-icon header-icon" title="Keyboard shortcuts (?)"
               aria-label="Show keyboard shortcuts">
         <i class="bi bi-keyboard"></i>
       </button>
-      <button id="clear-cache-btn" class="btn btn-ghost" title="Clear local cache"
-              aria-label="Clear local cache">
-        <i class="bi bi-trash3"></i>
-      </button>
-      <button id="shutdown-btn" class="btn btn-ghost btn-danger" title="Stop server"
-              aria-label="Stop the EntraTimeline server">
-        <i class="bi bi-power"></i>
-      </button>
+      <!-- Risky server actions live behind a menu, not beside the help button. -->
+      <details class="menu" id="server-menu">
+        <summary class="btn-icon header-icon" title="Server actions" aria-label="Server actions">
+          <i class="bi bi-three-dots-vertical"></i>
+        </summary>
+        <div class="menu-list menu-right">
+          <button id="clear-cache-btn" class="menu-item"><i class="bi bi-trash3"></i> Clear local cache</button>
+          <button id="shutdown-btn" class="menu-item menu-danger"><i class="bi bi-power"></i> Stop server</button>
+        </div>
+      </details>
     </div>
   </header>
 
@@ -66,8 +67,8 @@
     <!-- Workspace column: profile + stats + timeline -->
     <section id="workspace" class="workspace hidden">
 
-      <!-- Profile card -->
-      <div class="profile-card">
+      <!-- Subject bar: who, and which data is loaded (range, sign-in scope, refresh). -->
+      <div class="subject-bar">
         <div class="profile-identity">
           <div id="profile-avatar" class="profile-avatar">?</div>
           <div class="profile-text">
@@ -75,78 +76,80 @@
               <span id="profile-name" class="profile-name">—</span>
               <span id="profile-badges" class="profile-badges"></span>
             </div>
-            <div id="profile-upn" class="profile-upn">—</div>
-            <div class="profile-id-row">
-              <span class="profile-id-label">User ID</span>
-              <span id="profile-id" class="profile-id mono">—</span>
-              <button id="copy-id-btn" class="btn-icon copy-btn" title="Copy User ID">
-                <i class="bi bi-clipboard"></i>
-              </button>
+            <div class="profile-sub">
+              <span id="profile-upn" class="profile-upn">—</span>
+              <span class="profile-id-row">
+                <span id="profile-id" class="profile-id mono">—</span>
+                <button id="copy-id-btn" class="btn-icon copy-btn" title="Copy User ID" aria-label="Copy User ID">
+                  <i class="bi bi-clipboard"></i>
+                </button>
+              </span>
             </div>
           </div>
         </div>
 
-        <div class="profile-controls">
-          <label class="ctrl-label">
-            <i class="bi bi-calendar-range"></i> Time range
-            <!-- Entra keeps activity logs for 7 days (Free) or 30 days (P1/P2). Longer
-                 windows would return nothing beyond retention, so they are not offered. -->
-            <select id="days-select" class="ctrl-select" title="Limited by Entra log retention (max 30 days)">
-              <option value="1">Last 24 hours</option>
-              <option value="7">Last 7 days</option>
-              <option value="14">Last 14 days</option>
-              <option value="30" selected>Last 30 days (max retention)</option>
-            </select>
-          </label>
-          <button id="refresh-btn" class="btn btn-primary" title="Refresh data from Graph">
-            <i class="bi bi-arrow-clockwise"></i> Refresh
-          </button>
-          <button id="failures-toggle" class="btn btn-ghost" title="Show failure events only">
-            <i class="bi bi-funnel"></i> Failures
-          </button>
+        <div class="load-controls">
+          <span id="data-source" class="data-source"></span>
+          <!-- Entra keeps activity logs for 7 days (Free) or 30 days (P1/P2). -->
+          <select id="days-select" class="ctrl-select" aria-label="Time range"
+                  title="Limited by Entra log retention (max 30 days)">
+            <option value="1">Last 24 hours</option>
+            <option value="7">Last 7 days</option>
+            <option value="14">Last 14 days</option>
+            <option value="30" selected>Last 30 days</option>
+          </select>
           <button id="noninteractive-toggle" class="btn btn-ghost"
-                  title="Also load non-interactive sign-ins (token refreshes, background clients) — much higher volume">
+                  title="Also load non-interactive sign-ins (token refreshes, background clients) - much higher volume">
             <i class="bi bi-activity"></i> Non-interactive
           </button>
-          <button id="export-html-btn" class="btn btn-ghost" title="Export HTML report (also saved to the local Output folder)"
-                  aria-label="Export HTML report">
-            <i class="bi bi-filetype-html"></i>
+          <button id="refresh-btn" class="btn btn-primary" title="Refresh data from Graph (r)">
+            <i class="bi bi-arrow-clockwise"></i> Refresh
           </button>
-          <button id="export-csv-btn" class="btn btn-ghost" title="Export CSV (also saved to the local Output folder)"
-                  aria-label="Export CSV">
-            <i class="bi bi-filetype-csv"></i>
-          </button>
-          <button id="export-json-btn" class="btn btn-ghost" title="Export JSON (also saved to the local Output folder)"
-                  aria-label="Export JSON">
-            <i class="bi bi-filetype-json"></i>
-          </button>
-          <span id="data-source" class="data-source"></span>
         </div>
       </div>
 
-      <!-- Filter bar: free text + view switch -->
+      <!-- Toolbar: how the loaded data is viewed. Category chips double as the
+           legend and the category filter (they replace the stat cards). -->
       <div class="filter-bar">
         <div class="filter-input-wrap">
-          <i class="bi bi-funnel filter-icon"></i>
+          <i class="bi bi-search filter-icon"></i>
           <input type="text" id="event-filter" class="filter-input" autocomplete="off"
-                 placeholder="Filter events — app, IP, device, policy, activity…"
+                 placeholder="Filter: app, IP, device, policy…  (e)"
                  aria-label="Filter loaded events by text">
           <button id="filter-clear" class="btn-icon filter-clear hidden" aria-label="Clear filter">
             <i class="bi bi-x-circle-fill"></i>
           </button>
         </div>
 
-        <div class="view-switch" role="group" aria-label="View mode">
-          <button id="view-timeline-btn" class="view-btn active" data-view="timeline" aria-pressed="true">
-            <i class="bi bi-bar-chart-steps"></i> Timeline
+        <div id="stat-cards" class="stat-cards" role="group" aria-label="Categories">
+          <button class="stat-card active" data-cat="SignIn">
+            <span class="stat-icon"><i class="bi bi-box-arrow-in-right"></i></span>
+            <span class="stat-label">Sign-ins</span><span class="stat-value" data-count>0</span>
           </button>
-          <button id="view-table-btn" class="view-btn" data-view="table" aria-pressed="false">
-            <i class="bi bi-list-ul"></i> Table
+          <button class="stat-card active" data-cat="Audit">
+            <span class="stat-icon"><i class="bi bi-pencil-square"></i></span>
+            <span class="stat-label">Changes</span><span class="stat-value" data-count>0</span>
+          </button>
+          <button class="stat-card active" data-cat="CA">
+            <span class="stat-icon"><i class="bi bi-shield-check"></i></span>
+            <span class="stat-label">CA</span><span class="stat-value" data-count>0</span>
+          </button>
+          <button class="stat-card active" data-cat="Risk">
+            <span class="stat-icon"><i class="bi bi-exclamation-triangle"></i></span>
+            <span class="stat-label">Risk</span><span class="stat-value" data-count>0</span>
+          </button>
+          <button class="stat-card active" data-cat="Provisioning">
+            <span class="stat-icon"><i class="bi bi-arrow-repeat"></i></span>
+            <span class="stat-label">Provisioning</span><span class="stat-value" data-count>0</span>
           </button>
         </div>
 
+        <button id="failures-toggle" class="btn btn-ghost" title="Show failure events only (f)">
+          <i class="bi bi-x-octagon"></i> Failures only
+        </button>
+
         <button id="reset-filters" class="btn btn-ghost hidden" title="Clear all filters">
-          <i class="bi bi-arrow-counterclockwise"></i> Reset filters
+          <i class="bi bi-arrow-counterclockwise"></i> Reset
         </button>
 
         <div id="loading-bar" class="loading-inline hidden" role="status" aria-live="polite">
@@ -154,49 +157,30 @@
           <span id="loading-msg">Loading…</span>
           <span id="loading-elapsed" class="loading-elapsed">0s</span>
         </div>
+
+        <div class="toolbar-end">
+          <div class="view-switch" role="group" aria-label="View mode">
+            <button id="view-timeline-btn" class="view-btn active" data-view="timeline" aria-pressed="true">
+              <i class="bi bi-bar-chart-steps"></i> Timeline
+            </button>
+            <button id="view-table-btn" class="view-btn" data-view="table" aria-pressed="false">
+              <i class="bi bi-list-ul"></i> Table
+            </button>
+          </div>
+          <details class="menu" id="export-menu">
+            <summary class="btn btn-ghost"><i class="bi bi-download"></i> Export <i class="bi bi-chevron-down menu-caret"></i></summary>
+            <div class="menu-list menu-right">
+              <button id="export-html-btn" class="menu-item"><i class="bi bi-filetype-html"></i> HTML report</button>
+              <button id="export-csv-btn" class="menu-item"><i class="bi bi-filetype-csv"></i> CSV</button>
+              <button id="export-json-btn" class="menu-item"><i class="bi bi-filetype-json"></i> JSON</button>
+              <div class="menu-note">Also saved to the local Output folder</div>
+            </div>
+          </details>
+        </div>
       </div>
 
       <!-- Data-state messages (partial / truncated / nothing found) -->
       <div id="data-banner" class="data-banner hidden" role="status" aria-live="polite"></div>
-
-      <!-- Stat cards (also act as category filters) -->
-      <div id="stat-cards" class="stat-cards">
-        <button class="stat-card active" data-cat="SignIn">
-          <span class="stat-icon"><i class="bi bi-box-arrow-in-right"></i></span>
-          <span class="stat-meta">
-            <span class="stat-value" data-count>0</span>
-            <span class="stat-label">Sign-Ins</span>
-          </span>
-        </button>
-        <button class="stat-card active" data-cat="Audit">
-          <span class="stat-icon"><i class="bi bi-pencil-square"></i></span>
-          <span class="stat-meta">
-            <span class="stat-value" data-count>0</span>
-            <span class="stat-label">Directory Changes</span>
-          </span>
-        </button>
-        <button class="stat-card active" data-cat="CA">
-          <span class="stat-icon"><i class="bi bi-shield-check"></i></span>
-          <span class="stat-meta">
-            <span class="stat-value" data-count>0</span>
-            <span class="stat-label">Conditional Access</span>
-          </span>
-        </button>
-        <button class="stat-card active" data-cat="Risk">
-          <span class="stat-icon"><i class="bi bi-exclamation-triangle"></i></span>
-          <span class="stat-meta">
-            <span class="stat-value" data-count>0</span>
-            <span class="stat-label">Risk Events</span>
-          </span>
-        </button>
-        <button class="stat-card active" data-cat="Provisioning">
-          <span class="stat-icon"><i class="bi bi-arrow-repeat"></i></span>
-          <span class="stat-meta">
-            <span class="stat-value" data-count>0</span>
-            <span class="stat-label">Provisioning</span>
-          </span>
-        </button>
-      </div>
 
       <!-- Timeline. The density strip sits above the lanes and is drawn by
            timeline.js against the timeline's own centre panel, so the two stay

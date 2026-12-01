@@ -793,6 +793,19 @@
     return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
   }
 
+  /* ── Menus ────────────────────────────────────────────────────────────
+     <details> menus stay open after a choice and on outside clicks; close them
+     on both, and on Escape.                                                */
+  function closeMenus(except) {
+    document.querySelectorAll('details.menu[open]').forEach(m => { if (m !== except) m.open = false; });
+  }
+  document.addEventListener('click', e => {
+    const menu = e.target.closest('details.menu');
+    if (e.target.closest('.menu-item')) { closeMenus(); return; }
+    closeMenus(menu);
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenus(); });
+
   /* ── Boot ─────────────────────────────────────────────────────────────*/
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);

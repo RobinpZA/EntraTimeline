@@ -68,11 +68,19 @@ const DetailPanel = (() => {
   }
 
   /* ── Shared row builders ────────────────────────────────────────────── */
-  // Escaped value (default — safe for arbitrary data)
+  // Identifiers read better in monospace; names and sentences do not.
+  const MONO_LABELS = new Set(['IP Address', 'Correlation', 'Request ID', 'Parent Sign-In', 'UPN', 'Time (UTC)']);
+
+  const isEmpty = v => v === null || v === undefined || v === '' || (Array.isArray(v) && v.length === 0);
+
+  // Escaped value (default — safe for arbitrary data). Empty fields are left
+  // out: a column of dashes hides the rows that matter. Raw Data has them all.
   function row(label, value) {
+    if (isEmpty(value)) return '';
+    const mono = MONO_LABELS.has(label) ? ' is-mono' : '';
     return `<div class="detail-row">
       <span class="detail-row-label">${esc(label)}</span>
-      <span class="detail-row-value">${displayVal(value)}</span>
+      <span class="detail-row-value${mono}">${displayVal(value)}</span>
     </div>`;
   }
 

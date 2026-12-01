@@ -17,7 +17,10 @@
   /* Lime doubles as the success signal — the palette has one "good" colour and
      spending a third green on it would only blur against the accent. Timeline
      status is shape-encoded as well, so nothing rests on hue alone. */
-  --success:      #b6ff2e;
+  /* Success is the common case, so it is the QUIET colour: a soft sage that
+     reads as "fine" without competing with failures. Lime stays the accent
+     (selection, focus, primary action) and nothing else. 9.1:1 on surface. */
+  --success:      #9cc5a1;
   --error:        #ff6b81;
   --warning:      #ffc857;
   --info:         #4cc9f0;
@@ -32,7 +35,7 @@
 
   /* Channel triplets for the translucent fills, rings and washes below. */
   --accent-rgb:  182,255,46;
-  --success-rgb: 182,255,46;
+  --success-rgb: 156,197,161;
   --error-rgb:   255,107,129;
   --warning-rgb: 255,200,87;
   --text-rgb:    228,231,238;
@@ -47,7 +50,12 @@
   --radius:       8px;
   --radius-lg:    12px;
   --radius-sm:    4px;
-  --header-h:     56px;
+  --header-h:     48px;
+  /* No web-font fetch: the portal runs on jump hosts and everything else is
+     vendored. System faces cover both, and tabular figures keep counts and
+     times aligned. */
+  --font-ui:   "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
   --detail-w:     420px;
 }
 
@@ -64,14 +72,12 @@
 
 html, body {
   height: 100%;
-  font-family: 'Poppins', system-ui, sans-serif;
+  font-family: var(--font-ui);
   font-size: 14px;
+  font-variant-numeric: tabular-nums;
   /* Two faint wash gradients over the flat base give the surface depth without
      touching any foreground contrast — cards and text still sit on solid --bg-base. */
-  background:
-    radial-gradient(120% 140% at 12% -12%, rgba(var(--accent-rgb),.05), transparent 60%),
-    radial-gradient(140% 120% at 105% 112%, rgba(76,201,240,.05), transparent 55%),
-    var(--bg-base);
+  background: var(--bg-base);
   color: var(--text-primary);
   overflow: hidden;
 }
@@ -154,7 +160,7 @@ body { display: flex; flex-direction: column; }
 .search-result-item:last-child { border-bottom: none; }
 .search-result-item:hover { background: var(--bg-hover); }
 .search-result-item .user-name { font-weight: 500; }
-.search-result-item .user-upn  { font-size: 12px; color: var(--text-muted); font-family: 'JetBrains Mono', monospace; }
+.search-result-item .user-upn  { font-size: 12px; color: var(--text-muted); font-family: var(--font-mono); }
 .search-result-item .user-meta { font-size: 11px; color: var(--text-sub); }
 .search-result-item .disabled-badge {
   font-size: 10px; padding: 2px 6px;
@@ -225,6 +231,50 @@ body { display: flex; flex-direction: column; }
   line-height: 1;
 }
 .btn-icon:hover { color: var(--text-primary); }
+.header-icon {
+  width: 32px; height: 32px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: var(--radius-sm);
+}
+.header-icon:hover { background: var(--bg-card); }
+
+/* ── Menus (<details>) ─────────────────────────────────────────────────────*/
+.menu { position: relative; }
+.menu > summary { list-style: none; cursor: pointer; }
+.menu > summary::-webkit-details-marker { display: none; }
+.menu[open] > summary.btn-ghost { background: var(--bg-hover); color: var(--text-primary); }
+.menu-caret { font-size: 10px; }
+.menu-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  min-width: 200px;
+  padding: 4px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+  z-index: 400;
+}
+.menu-right { right: 0; }
+.menu-item {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  background: none; border: none; border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font: inherit; font-size: 13px; text-align: left;
+  cursor: pointer;
+}
+.menu-item i { color: var(--text-muted); }
+.menu-item:hover { background: var(--bg-hover); }
+.menu-danger, .menu-danger i { color: var(--error); }
+.menu-note {
+  padding: 6px 10px 4px;
+  margin-top: 4px;
+  border-top: 1px solid var(--border-soft);
+  font-size: 11px;
+  color: var(--text-muted);
+}
 
 .ctrl-label {
   display: flex;
@@ -259,8 +309,8 @@ body { display: flex; flex-direction: column; }
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 16px;
+  gap: 10px;
+  padding: 12px 16px 16px;
   overflow: hidden;
 }
 
@@ -271,7 +321,7 @@ body { display: flex; flex-direction: column; }
   from { opacity: 0; transform: translateY(8px); }
   to   { opacity: 1; transform: translateY(0); }
 }
-.workspace-reveal .profile-card { animation: revealUp .38s ease both; }
+.workspace-reveal .subject-bar  { animation: revealUp .38s ease both; }
 .workspace-reveal .filter-bar   { animation: revealUp .38s ease both .05s; }
 .workspace-reveal .stat-cards   { animation: revealUp .38s ease both .1s; }
 .workspace-reveal .timeline-wrap,
@@ -318,35 +368,43 @@ body { display: flex; flex-direction: column; }
 .profile-identity { display: flex; align-items: center; gap: 16px; min-width: 0; }
 
 .profile-avatar {
-  width: 52px; height: 52px;
+  width: 36px; height: 36px;
   flex-shrink: 0;
   border-radius: 50%;
-  background: linear-gradient(135deg, var(--accent), #4cc9f0);
-  color: var(--bg-surface);
+  background: var(--bg-hover);
+  color: var(--text-primary);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 20px;
+  font-size: 13px;
   font-weight: 600;
 }
 
 .profile-text { min-width: 0; }
 .profile-name-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.profile-name { font-size: 18px; font-weight: 600; }
+.profile-name { font-size: 16px; font-weight: 600; }
 .profile-badges { display: flex; gap: 6px; }
-.profile-upn {
-  font-size: 13px;
-  color: var(--text-sub);
-  font-family: 'JetBrains Mono', monospace;
-  margin-top: 2px;
-}
-.profile-id-row {
+.profile-sub {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-top: 6px;
+  gap: 14px;
+  min-width: 0;
+  margin-top: 1px;
+}
+.profile-upn {
+  font-size: 12px;
+  color: var(--text-sub);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.profile-id-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 11px;
 }
+.profile-id-row .mono { font-size: 11px; }
 .profile-id-label {
   text-transform: uppercase;
   letter-spacing: .06em;
@@ -387,23 +445,49 @@ body { display: flex; flex-direction: column; }
 }
 .data-source i { margin-right: 3px; }
 
-/* ── Stat cards ────────────────────────────────────────────────────────── */
-.stat-cards {
+/* ── Subject bar ───────────────────────────────────────────────────────────
+   One line: who is loaded on the left, what is loaded on the right. Replaces
+   the profile card, which spent ~130px of height on the same facts.        */
+.subject-bar {
   flex-shrink: 0;
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+.subject-bar .profile-identity { gap: 12px; }
+.load-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.load-controls > .btn, .load-controls > .ctrl-select { flex-shrink: 0; }
+
+/* ── Category chips (formerly stat cards) ──────────────────────────────────
+   Legend, count and filter in one control. Same classes and data attributes
+   as the old cards, so app.js drives them unchanged.                       */
+.stat-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .stat-card {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 12px;
-  padding: 14px 16px;
+  gap: 6px;
+  padding: 5px 10px 5px 8px;
   background: var(--bg-surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow);
+  border: 1px solid var(--border-soft);
+  border-radius: 999px;
+  color: var(--text-sub);
+  font-size: 12px;
   cursor: pointer;
   text-align: left;
   font-family: inherit;
@@ -411,34 +495,15 @@ body { display: flex; flex-direction: column; }
   position: relative;
   overflow: hidden;
 }
-.stat-card::before {
-  content: '';
-  position: absolute;
-  left: 0; top: 0; bottom: 0;
-  width: 3px;
-  background: var(--cat, var(--text-muted));
-  opacity: 0;
-  transition: var(--transition);
-}
-.stat-card:hover { border-color: var(--border-soft); transform: translateY(-1px); }
-.stat-card.active::before { opacity: 1; }
-.stat-card.inactive { opacity: .45; }
+.stat-card:hover { border-color: var(--text-muted); color: var(--text-primary); }
+.stat-card.active { border-color: color-mix(in srgb, var(--cat) 55%, transparent); }
+.stat-card.inactive { opacity: .5; }
+.stat-card.inactive .stat-label { text-decoration: line-through; }
 .stat-card.no-data { opacity: .3; cursor: default; pointer-events: none; }
 
-.stat-icon {
-  width: 40px; height: 40px;
-  flex-shrink: 0;
-  border-radius: var(--radius);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 18px;
-  background: color-mix(in srgb, var(--cat) 18%, transparent);
-  color: var(--cat);
-}
-.stat-meta { display: flex; flex-direction: column; min-width: 0; }
-.stat-value { font-size: 24px; font-weight: 600; line-height: 1.1; color: var(--text-primary); }
-.stat-label { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+.stat-icon { font-size: 12px; color: var(--cat); line-height: 1; }
+.stat-value { font-weight: 600; color: var(--text-primary); }
+.stat-label { white-space: nowrap; }
 
 .stat-card[data-cat="SignIn"]       { --cat: var(--cat-SignIn); }
 .stat-card[data-cat="Audit"]        { --cat: var(--cat-Audit); }
@@ -491,7 +556,7 @@ body { display: flex; flex-direction: column; }
 .empty-chip.chip-primary { border-color: var(--accent); color: var(--accent); }
 .empty-chip.chip-primary:hover { background: rgba(var(--accent-rgb),.12); color: var(--accent); }
 .chip-tag {
-  font-size: 10px;
+  font-size: 11px;
   text-transform: uppercase;
   letter-spacing: .06em;
   padding: 1px 6px;
@@ -531,8 +596,8 @@ body { display: flex; flex-direction: column; }
    strip stays column-aligned with the axis below it.                       */
 .density-strip {
   position: relative;
-  flex: 0 0 66px;
-  height: 66px;
+  flex: 0 0 56px;
+  height: 56px;
   border-bottom: 1px solid var(--border);
   background: var(--bg-base);
 }
@@ -549,13 +614,13 @@ body { display: flex; flex-direction: column; }
   white-space: nowrap;
 }
 .density-title  { font-size: 12px; font-weight: 500; color: var(--text-sub); }
-.density-title i { color: var(--accent); font-size: 11px; }
-.density-peak   { font-size: 10px; color: var(--text-muted); }
+.density-title i { color: var(--text-muted); font-size: 11px; }
+.density-peak   { font-size: 11px; color: var(--text-muted); }
 .density-legend {
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--text-muted);
 }
 .density-swatch {
@@ -578,14 +643,14 @@ body { display: flex; flex-direction: column; }
   position: absolute;
   bottom: 0;
   padding: 0 1px;               /* the gap between bars … */
-  background-color: rgba(var(--accent-rgb),.5);
+  background-color: rgba(var(--muted-rgb),.45);
   background-clip: content-box; /* … which the fill must not paint into */
   border: none;
   border-radius: 1px 1px 0 0;
   cursor: pointer;
   transition: background-color .15s ease;
 }
-.dens-bar:hover { background-color: var(--accent); }
+.dens-bar:hover { background-color: var(--text-sub); }
 
 /* Failures stack at the base of the column: the eye anchors on the baseline,
    so a run of failed sign-ins reads without comparing bar tops. */
@@ -621,7 +686,7 @@ body { display: flex; flex-direction: column; }
   display: flex;
   align-items: center;
   padding: 0 12px;
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: .06em;
   text-transform: uppercase;
   color: var(--text-muted);
@@ -674,7 +739,7 @@ body { display: flex; flex-direction: column; }
   background: var(--bg-surface) !important;
   border-color: var(--border) !important;
   color: var(--text-sub) !important;
-  font-family: 'Poppins', sans-serif !important;
+  font-family: var(--font-ui) !important;
   font-size: 12px !important;
 }
 .vis-labelset .vis-label .vis-inner { padding: 0 12px !important; width: 100%; }
@@ -735,7 +800,7 @@ body { display: flex; flex-direction: column; }
 .vis-current-time { background-color: var(--accent) !important; opacity: .5; }
 
 .vis-item {
-  font-family: 'Poppins', sans-serif !important;
+  font-family: var(--font-ui) !important;
   font-size: 12px !important;
   cursor: pointer !important;
   transition: filter 0.15s ease !important;
@@ -756,7 +821,7 @@ body { display: flex; flex-direction: column; }
 /* Dot colour AND shape per status. Red/green alone is the worst possible pairing
    for the most common colour vision deficiency, so status also carries a shape:
    hollow circle = success, filled circle = warning, filled square = failure. */
-.vis-item.event-success .vis-dot { border-color: var(--success) !important; background: rgba(var(--success-rgb),.3) !important; }
+.vis-item.event-success .vis-dot { border-color: rgba(var(--success-rgb),.75) !important; background: transparent !important; }
 .vis-item.event-warning .vis-dot { border-color: var(--warning) !important; background: var(--warning) !important; }
 .vis-item.event-failure .vis-dot {
   border-color: var(--error) !important;
@@ -864,7 +929,7 @@ body { display: flex; flex-direction: column; }
   background: var(--bg-card) !important;
   border: 1px solid var(--border-soft) !important;
   color: var(--text-primary) !important;
-  font-family: 'Poppins', sans-serif !important;
+  font-family: var(--font-ui) !important;
   font-size: 12px !important;
   border-radius: var(--radius) !important;
   padding: 8px 12px !important;
@@ -975,10 +1040,14 @@ body.resizing .vis-item { pointer-events: none; }
 }
 .detail-row-value {
   color: var(--text-primary);
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 12px;
+  font-size: 13px;
   word-break: break-word;
 }
+.detail-row-value:not(.is-mono) .mono { font-family: inherit; font-size: inherit; }
+.detail-row-value.is-mono { font-family: var(--font-mono); font-size: 12px; }
+/* A failure reason is a sentence, not a label. */
+.detail-row-value .status-badge { text-transform: none; letter-spacing: 0; font-size: 12px; }
+.detail-empty-note { font-size: 11px; color: var(--text-muted); margin-top: 4px; }
 
 .status-badge {
   display: inline-flex;
@@ -1050,7 +1119,7 @@ body.resizing .vis-item { pointer-events: none; }
 .modified-props-table td {
   padding: 6px 8px;
   border-bottom: 1px solid var(--bg-base);
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   vertical-align: top;
   word-break: break-all;
 }
@@ -1064,7 +1133,7 @@ body.resizing .vis-item { pointer-events: none; }
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   padding: 12px;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 11.5px;
   line-height: 1.55;
   color: var(--text-sub);
@@ -1108,13 +1177,12 @@ body.resizing .vis-item { pointer-events: none; }
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  margin-left: auto;
   font-size: 12px;
   color: var(--text-sub);
   white-space: nowrap;
 }
 .loading-elapsed {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   color: var(--text-muted);
   min-width: 34px;
 }
@@ -1153,13 +1221,16 @@ body.resizing .vis-item { pointer-events: none; }
 /* ── Filter bar ────────────────────────────────────────────────────────── */
 .filter-bar {
   flex-shrink: 0;
+  position: relative;
+  z-index: 20;          /* menus must open over the timeline's own stacking */
   display: flex;
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
 }
 
-.filter-input-wrap { position: relative; flex: 1; min-width: 220px; max-width: 460px; }
+.filter-input-wrap { position: relative; flex: 0 1 300px; min-width: 200px; }
+.toolbar-end { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .filter-icon {
   position: absolute;
   left: 10px; top: 50%;
@@ -1278,6 +1349,7 @@ body.resizing .vis-item { pointer-events: none; }
   border-radius: 10px;
   font-size: 11px;
   font-weight: 500;
+  white-space: nowrap;
   background: var(--bg-card);
 }
 .cat-chip-SignIn       { color: var(--cat-SignIn); }
@@ -1328,14 +1400,14 @@ kbd {
   border: 1px solid var(--border-soft);
   border-bottom-width: 2px;
   border-radius: var(--radius-sm);
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
   color: var(--text-primary);
 }
 
 /* ── Misc ──────────────────────────────────────────────────────────────── */
 .tz-badge {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: .06em;
@@ -1403,11 +1475,11 @@ kbd {
 
 /* ── Utilities ─────────────────────────────────────────────────────────── */
 .hidden { display: none !important; }
-.mono   { font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+.mono   { font-family: var(--font-mono); font-size: 12px; }
 
 /* ── Reduced motion ────────────────────────────────────────────────────── */
 @media (prefers-reduced-motion: reduce) {
-  .workspace-reveal .profile-card,
+  .workspace-reveal .subject-bar,
   .workspace-reveal .filter-bar,
   .workspace-reveal .stat-cards,
   .workspace-reveal .timeline-wrap,
@@ -1419,11 +1491,10 @@ kbd {
 
 /* ── Responsive ────────────────────────────────────────────────────────── */
 @media (max-width: 1100px) {
-  .stat-cards { grid-template-columns: repeat(3, 1fr); }
+  .stat-card .stat-label { display: none; }
 }
 @media (max-width: 900px) {
   .detail-panel { position: fixed; right: 0; top: var(--header-h); bottom: 0; z-index: 300; box-shadow: var(--shadow-lg); }
-  .stat-cards { grid-template-columns: repeat(2, 1fr); }
 }
 
 /* ── Print ────────────────────────────────────────────────────────────────
@@ -1443,7 +1514,7 @@ kbd {
   }
 
   /* Interactive chrome has no meaning on paper */
-  .app-header, .filter-bar, .detail-panel, .toast-container, .modal-overlay,
+  .app-header, .detail-panel, .toast-container, .modal-overlay,
   .loading-inline, .profile-controls, .banner-close, .empty-actions,
   #timeline-wrap, .copy-btn, .table-note { display: none !important; }
 
@@ -1458,13 +1529,16 @@ kbd {
   .print-header h1 { font-size: 16pt; margin-bottom: 4pt; }
   .print-meta { font-size: 9pt; color: #444; }
 
-  .profile-card, .stat-cards, .stat-card, #table-wrap {
+  .subject-bar, .stat-cards, .stat-card, #table-wrap {
     background: #fff !important;
     border-color: #ccc !important;
     box-shadow: none !important;
     color: #000 !important;
   }
-  .profile-card { padding: 0 0 8pt; border: none; border-bottom: 1px solid #ccc; border-radius: 0; }
+  .subject-bar { padding: 0 0 8pt; border-bottom: 1px solid #ccc !important; }
+  .load-controls { display: none !important; }
+  .filter-bar { display: block !important; }
+  .filter-bar > :not(.stat-cards) { display: none !important; }
   .profile-avatar { background: #eee !important; color: #000 !important; }
   .profile-name, .profile-upn, .profile-id { color: #000 !important; }
 
