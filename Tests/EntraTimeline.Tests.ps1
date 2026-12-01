@@ -12,6 +12,13 @@ BeforeAll {
     . (Join-Path $root 'Private\Helpers\Get-TimelineDataRoot.ps1')
     . (Join-Path $root 'Private\Helpers\Export-TimelineReport.ps1')
     . (Join-Path $root 'Private\Helpers\Get-CacheToken.ps1')
+    . (Join-Path $root 'Private\Helpers\Protect-CacheBytes.ps1')
+    . (Join-Path $root 'Private\Helpers\Unprotect-CacheBytes.ps1')
+    . (Join-Path $root 'Private\Helpers\Get-InFlightEntry.ps1')
+    . (Join-Path $root 'Private\Helpers\Complete-InFlightEntry.ps1')
+    . (Join-Path $root 'Private\Server\New-SessionToken.ps1')
+    . (Join-Path $root 'Private\Server\Test-TokenMatch.ps1')
+    . (Join-Path $root 'Private\Server\Test-SessionToken.ps1')
     . (Join-Path $root 'Private\Helpers\Get-CachedData.ps1')
     . (Join-Path $root 'Private\Helpers\Set-CachedData.ps1')
     . (Join-Path $root 'Private\Helpers\Clear-ExpiredCache.ps1')
@@ -556,7 +563,7 @@ Describe 'Cache helpers' {
         Set-CachedData -TenantId 't1' -Key 'expiring' -Data @('x') -TtlMinutes 15
         # A TtlMinutes of 0 makes any stored entry immediately too old
         Get-CachedData -TenantId 't1' -Key 'expiring' -TtlMinutes 0 | Should -BeNullOrEmpty
-        Join-Path $script:CacheRoot 't1\expiring.json' | Should -Not -Exist
+        Join-Path $script:CacheRoot 't1\expiring.dat' | Should -Not -Exist
     }
 
     It 'honours an explicit TTL over the stored one' {
@@ -567,13 +574,28 @@ Describe 'Cache helpers' {
     It 'survives a corrupt cache file' {
         $dir = Join-Path $script:CacheRoot 't2'
         New-Item -Path $dir -ItemType Directory -Force | Out-Null
-        Set-Content -Path (Join-Path $dir 'corrupt.json') -Value '{ not json'
+        Set-Content -Path (Join-Path $dir 'corrupt.dat') -Value 'not a dpapi blob'
         Get-CachedData -TenantId 't2' -Key 'corrupt' | Should -BeNullOrEmpty
+    }
+
+    It 'does not store the payload as plaintext' {
+        Set-CachedData -TenantId 't4' -Key 'secret' -Data @('MARKER-plaintext-check') -TtlMinutes 15
+        $raw = [System.IO.File]::ReadAllBytes((Join-Path $script:CacheRoot 't4\secret.dat'))
+        [System.Text.Encoding]::UTF8.GetString($raw)    | Should -Not -Match 'MARKER-plaintext-check'
+        [System.Text.Encoding]::Unicode.GetString($raw) | Should -Not -Match 'MARKER-plaintext-check'
+        @(Get-CachedData -TenantId 't4' -Key 'secret') | Should -Be @('MARKER-plaintext-check')
+    }
+
+    It 'round-trips bytes through Protect/Unprotect-CacheBytes' {
+        $plain = [System.Text.Encoding]::UTF8.GetBytes('hello')
+        $blob  = Protect-CacheBytes -Bytes $plain
+        $blob | Should -Not -Be $plain
+        [System.Text.Encoding]::UTF8.GetString((Unprotect-CacheBytes -Bytes $blob)) | Should -Be 'hello'
     }
 
     It 'sanitizes the tenant id into the directory name' {
         Set-CachedData -TenantId 'ten/ant:1' -Key 'safe' -Data @('x')
-        Join-Path $script:CacheRoot 'ten_ant_1\safe.json' | Should -Exist
+        Join-Path $script:CacheRoot 'ten_ant_1\safe.dat' | Should -Exist
     }
 
     It 'leaves no temp files behind after a successful write' {
@@ -596,17 +618,132 @@ Describe 'Clear-ExpiredCache' {
 
         $stale = @{ cachedAt = (Get-Date).AddHours(-5).ToUniversalTime().ToString('o'); ttlMinutes = 15; data = @('x') }
         $fresh = @{ cachedAt = (Get-Date).ToUniversalTime().ToString('o');              ttlMinutes = 15; data = @('x') }
-        $stale | ConvertTo-Json -Compress | Set-Content (Join-Path $dir 'stale.json')
-        $fresh | ConvertTo-Json -Compress | Set-Content (Join-Path $dir 'fresh.json')
-        Set-Content -Path (Join-Path $dir 'broken.json') -Value '{ nope'
-        Set-Content -Path (Join-Path $dir 'orphan.json.abc.tmp') -Value 'partial'
+        foreach ($f in @(@('stale', $stale), @('fresh', $fresh))) {
+            $json = $f[1] | ConvertTo-Json -Compress
+            [System.IO.File]::WriteAllBytes((Join-Path $dir "$($f[0]).dat"),
+                (Protect-CacheBytes -Bytes ([System.Text.Encoding]::UTF8.GetBytes($json))))
+        }
+        Set-Content -Path (Join-Path $dir 'broken.dat') -Value 'nope'
+        Set-Content -Path (Join-Path $dir 'orphan.dat.abc.tmp') -Value 'partial'
 
         Clear-ExpiredCache
 
-        Join-Path $dir 'fresh.json'           | Should -Exist
-        Join-Path $dir 'stale.json'           | Should -Not -Exist
-        Join-Path $dir 'broken.json'          | Should -Not -Exist
-        Join-Path $dir 'orphan.json.abc.tmp'  | Should -Not -Exist
+        Join-Path $dir 'fresh.dat'           | Should -Exist
+        Join-Path $dir 'stale.dat'           | Should -Not -Exist
+        Join-Path $dir 'broken.dat'          | Should -Not -Exist
+        Join-Path $dir 'orphan.dat.abc.tmp'  | Should -Not -Exist
+    }
+
+    It 'deletes legacy plaintext .json cache files' {
+        $dir = Join-Path $script:CacheRoot 'legacy'
+        New-Item -Path $dir -ItemType Directory -Force | Out-Null
+        $fresh = @{ cachedAt = (Get-Date).ToUniversalTime().ToString('o'); ttlMinutes = 15; data = @('x') }
+        $fresh | ConvertTo-Json -Compress | Set-Content (Join-Path $dir 'old.json')
+
+        Clear-ExpiredCache
+
+        Join-Path $dir 'old.json' | Should -Not -Exist
+    }
+}
+
+Describe 'Session token' {
+    BeforeAll {
+        function Write-TimelineLog {
+            [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', '')]
+            param($Level, $Message, $Source)
+        }
+        function Write-ErrorResponse {
+            [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', '')]
+            param($Context, $StatusCode, $Message)
+            $script:lastStatus = $StatusCode
+        }
+        function New-FakeContext {
+            [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '')]
+            param([hashtable]$Cookies = @{})
+            $jar = @{}
+            foreach ($k in $Cookies.Keys) { $jar[$k] = [PSCustomObject]@{ Value = $Cookies[$k] } }
+            [PSCustomObject]@{ Request = [PSCustomObject]@{
+                Url     = [PSCustomObject]@{ Port = 8470; LocalPath = '/api/status' }
+                Cookies = $jar
+            } }
+        }
+    }
+    BeforeEach { $script:lastStatus = $null }
+
+    It 'generates a 43-character base64url token, different each time' {
+        $a = New-SessionToken
+        $a | Should -Match '^[A-Za-z0-9_-]{43}$'
+        $a | Should -Not -Be (New-SessionToken)
+    }
+
+    It 'Test-TokenMatch accepts only identical non-empty tokens' {
+        Test-TokenMatch -Expected 'abc' -Supplied 'abc' | Should -BeTrue
+        Test-TokenMatch -Expected 'abc' -Supplied 'abd' | Should -BeFalse
+        Test-TokenMatch -Expected 'abc' -Supplied 'abcd' | Should -BeFalse
+        Test-TokenMatch -Expected 'abc' -Supplied '' | Should -BeFalse
+        Test-TokenMatch -Expected '' -Supplied '' | Should -BeFalse
+        Test-TokenMatch -Expected $null -Supplied $null | Should -BeFalse
+    }
+
+    Context 'Test-SessionToken' {
+        BeforeEach { $script:ServerState = [hashtable]::Synchronized(@{ Token = 'tok123' }) }
+        AfterEach  { $script:ServerState = $null }
+
+        It 'accepts a matching cookie' {
+            Test-SessionToken -Context (New-FakeContext @{ et_session_8470 = 'tok123' }) | Should -BeTrue
+            $script:lastStatus | Should -BeNullOrEmpty
+        }
+
+        It 'rejects a missing cookie with 401' {
+            Test-SessionToken -Context (New-FakeContext) | Should -BeFalse
+            $script:lastStatus | Should -Be 401
+        }
+
+        It 'rejects a wrong cookie with 401' {
+            Test-SessionToken -Context (New-FakeContext @{ et_session_8470 = 'nope' }) | Should -BeFalse
+            $script:lastStatus | Should -Be 401
+        }
+
+        It 'ignores the cookie for another port' {
+            Test-SessionToken -Context (New-FakeContext @{ et_session_8471 = 'tok123' }) | Should -BeFalse
+        }
+
+        It 'denies when no token is configured, even with an empty cookie' {
+            $script:ServerState.Token = ''
+            Test-SessionToken -Context (New-FakeContext @{ et_session_8470 = '' }) | Should -BeFalse
+            $script:ServerState = $null
+            Test-SessionToken -Context (New-FakeContext @{ et_session_8470 = 'tok123' }) | Should -BeFalse
+            $script:lastStatus | Should -Be 401
+        }
+    }
+}
+
+Describe 'In-flight timeline registry' {
+    BeforeEach { $script:state = [hashtable]::Synchronized(@{}) }
+
+    It 'makes the first caller the owner and later callers waiters on the same entry' {
+        $a = Get-InFlightEntry -State $script:state -Key 't|k'
+        $b = Get-InFlightEntry -State $script:state -Key 't|k'
+        $a.Owner | Should -BeTrue
+        $b.Owner | Should -BeFalse
+        $b.Entry | Should -Be $a.Entry
+        (Get-InFlightEntry -State $script:state -Key 't|other').Owner | Should -BeTrue
+    }
+
+    It 'hands the owner result to waiters and unregisters the key' {
+        $a = Get-InFlightEntry -State $script:state -Key 't|k'
+        $b = Get-InFlightEntry -State $script:state -Key 't|k'
+        Complete-InFlightEntry -State $script:state -Key 't|k' -Entry $a.Entry -Result ([PSCustomObject]@{ All = @(1, 2) })
+        $b.Entry.Done.Wait(1000) | Should -BeTrue
+        $b.Entry.Result.All | Should -Be @(1, 2)
+        (Get-InFlightEntry -State $script:state -Key 't|k').Owner | Should -BeTrue
+    }
+
+    It 'releases waiters with no result when the owner fails' {
+        $a = Get-InFlightEntry -State $script:state -Key 't|k'
+        Complete-InFlightEntry -State $script:state -Key 't|k' -Entry $a.Entry
+        $a.Entry.Done.IsSet | Should -BeTrue
+        $a.Entry.Result | Should -BeNullOrEmpty
     }
 }
 

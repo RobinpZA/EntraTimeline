@@ -20,12 +20,13 @@ function Get-CachedData {
     )
 
     $safe      = $TenantId -replace '[^a-zA-Z0-9_-]', '_'
-    $cacheFile = Join-Path $script:CacheRoot $safe "$Key.json"
+    $cacheFile = Join-Path $script:CacheRoot $safe "$Key.dat"
 
     if (-not (Test-Path $cacheFile)) { return $null }
 
     try {
-        $cached = Get-Content $cacheFile -Raw -ErrorAction Stop | ConvertFrom-Json
+        $bytes  = [System.IO.File]::ReadAllBytes($cacheFile)
+        $cached = [System.Text.Encoding]::UTF8.GetString((Unprotect-CacheBytes -Bytes $bytes)) | ConvertFrom-Json
 
         # cachedAt is stored in UTC, and ConvertFrom-Json hands it back as a UTC DateTime
         # rather than a string. Comparing that against a local Get-Date added the machine's

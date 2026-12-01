@@ -72,7 +72,7 @@ function Start-EntraTimeline {
         try {
             Start-Process $server.Url
         } catch {
-            Write-TimelineLog -Level Warning -Message "Could not open browser automatically. Navigate to $($server.Url) manually."
+            Write-TimelineLog -Level Warning -Message "Could not open browser automatically. Open the URL printed in the console manually."
         }
     }
 

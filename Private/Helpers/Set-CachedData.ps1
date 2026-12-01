@@ -1,7 +1,10 @@
 function Set-CachedData {
     <#
     .SYNOPSIS
-        Writes data to a local JSON cache file with TTL metadata.
+        Writes data to a DPAPI-encrypted local cache file with TTL metadata.
+    .DESCRIPTION
+        The payload is JSON, encrypted for the current Windows user (Protect-CacheBytes) and
+        stored as <Key>.dat, so tenant activity is not left readable on disk.
     .PARAMETER TenantId
         Tenant scope for the cache key.
     .PARAMETER Key
@@ -28,7 +31,7 @@ function Set-CachedData {
         New-Item -Path $cacheDir -ItemType Directory -Force | Out-Null
     }
 
-    $cacheFile = Join-Path $cacheDir "$Key.json"
+    $cacheFile = Join-Path $cacheDir "$Key.dat"
     $payload   = @{
         cachedAt   = (Get-Date).ToUniversalTime().ToString('o')
         ttlMinutes = $TtlMinutes
@@ -41,7 +44,9 @@ function Set-CachedData {
     # workers writing the same key directly could interleave and leave a truncated file.
     $tempFile = "$cacheFile.$([guid]::NewGuid().ToString('N')).tmp"
     try {
-        $payload | ConvertTo-Json -Depth 20 -Compress | Out-File -FilePath $tempFile -Encoding utf8 -Force
+        $json  = $payload | ConvertTo-Json -Depth 20 -Compress
+        $bytes = Protect-CacheBytes -Bytes ([System.Text.Encoding]::UTF8.GetBytes($json))
+        [System.IO.File]::WriteAllBytes($tempFile, $bytes)
         Move-Item -LiteralPath $tempFile -Destination $cacheFile -Force -ErrorAction Stop
     } catch {
         Write-TimelineLog -Level Warning -Message "Cache write failed for $Key : $($_.Exception.Message)"

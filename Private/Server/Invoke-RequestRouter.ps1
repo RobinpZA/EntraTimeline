@@ -7,6 +7,12 @@ function Invoke-RequestRouter {
         of every matching pattern, and a second handler writing to a closed response would
         take down the worker.
 
+        Static files stay public (they hold no tenant data). A GET to / with the session
+        token in ?token= is exchanged for an HttpOnly cookie and redirected to a clean URL
+        so the token leaves the address bar and history. Every /api/* route requires that
+        cookie, checked once before the API branches; with no token configured the API is
+        denied.
+
         State-changing endpoints (shutdown, cache clear) require POST plus a custom header.
         The header forces a CORS preflight that is never granted, so a page you happen to
         be browsing cannot fire one of these at the local port.
@@ -32,6 +38,25 @@ function Invoke-RequestRouter {
             $Context.Response.Headers.Add('Allow', 'GET, HEAD, POST, OPTIONS')
             return
         }
+
+        # Token exchange: the console URL carries ?token=; trade it for the cookie.
+        if ($method -eq 'GET' -and $path -eq '/' -and $query['token']) {
+            $expected = if ($script:ServerState) { [string]$script:ServerState.Token } else { $null }
+            if (Test-TokenMatch -Expected $expected -Supplied $query['token']) {
+                $cookie = "et_session_$($request.Url.Port)=$expected; Path=/; HttpOnly; SameSite=Strict"
+                $Context.Response.Headers.Add('Set-Cookie', $cookie)
+                $Context.Response.Headers.Add('Cache-Control', 'no-store')
+                $Context.Response.Redirect('/')
+            } else {
+                Write-TimelineLog -Level Warning -Source 'Security' -Message 'Invalid session token on /'
+                Write-ErrorResponse -Context $Context -StatusCode 401 `
+                    -Message 'Session expired or not authorised. Use the URL printed in the console.'
+            }
+            return
+        }
+
+        # One gate for the whole API surface rather than a check per branch.
+        if ($path -like '/api/*' -and -not (Test-SessionToken -Context $Context)) { return }
 
         switch -Regex ($path) {
 

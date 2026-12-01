@@ -99,7 +99,10 @@ requested tenant *and* holds every required scope, so switching between client t
 in one PowerShell session forces a genuine reconnect rather than silently keeping the
 previous tenant.
 
-The portal opens at `http://127.0.0.1:<port>/`. Stop with **Ctrl+C** in the console
+The portal opens at `http://127.0.0.1:<port>/?token=<token>`, the URL printed in the
+console. The one-time token is exchanged for an HttpOnly session cookie and dropped from
+the address bar; if the portal reports "Session expired", restart or reopen the console
+URL. Stop with **Ctrl+C** in the console
 or the **Shutdown** button in the portal header.
 
 ## Project layout
@@ -145,6 +148,11 @@ pull request.
 ## Security notes
 
 - The listener binds to `127.0.0.1` only.
+- Every `/api/*` call needs a per-session random token (sent as an HttpOnly,
+  SameSite=Strict cookie), so other local users or processes cannot read tenant data
+  from the loopback port. The token changes on every start and is only in your console.
+- The on-disk cache (`Cache/*.dat`) is encrypted with Windows DPAPI for the current
+  user. Exports in `Output/AuditLogs` are plaintext deliverables.
 - Static file serving canonicalizes paths to prevent traversal.
 - State-changing endpoints (`/api/shutdown`, `/api/cache/clear`) require POST plus a
   custom header, so a page you happen to be browsing cannot trigger them.

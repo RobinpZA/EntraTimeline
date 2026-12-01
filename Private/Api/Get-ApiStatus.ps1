@@ -41,7 +41,7 @@ function Get-ApiStatus {
     # Count cache entries
     $cacheCount = 0
     if (Test-Path $script:CacheRoot) {
-        $cacheCount = (Get-ChildItem -Path $script:CacheRoot -Recurse -Filter '*.json' -ErrorAction SilentlyContinue).Count
+        $cacheCount = (Get-ChildItem -Path $script:CacheRoot -Recurse -Filter '*.dat' -ErrorAction SilentlyContinue).Count
     }
 
     Write-JsonResponse -Context $Context -Data @{
