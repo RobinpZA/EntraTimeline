@@ -473,7 +473,8 @@
     updateFilterState();
   }
 
-  function clearAllFilters() {
+  // Resets the filter state and its controls without touching the timeline.
+  function resetFilterState() {
     activeCategories = [...ALL_CATEGORIES];
     failuresOnly = false;
     textFilter = '';
@@ -481,9 +482,19 @@
     filterClear.classList.add('hidden');
     failuresToggle.classList.remove('active');
     failuresToggle.setAttribute('aria-pressed', 'false');
-    Timeline.setStatusFilter(null);
-    Timeline.setTextFilter('');
-    applyCategoryFilter();
+    statCards.querySelectorAll('.stat-card').forEach(c => {
+      const hasData = !c.classList.contains('no-data');
+      c.classList.toggle('active', hasData);
+      c.classList.remove('inactive');
+      c.setAttribute('aria-pressed', 'true');
+    });
+    updateFilterState();
+  }
+
+  function clearAllFilters() {
+    resetFilterState();
+    Timeline.setFilters({ statuses: null, text: '', categories: activeCategories });
+    if (view === 'table') EventTable.render();
   }
 
   function updateFilterState() {
@@ -510,13 +521,22 @@
   }
 
   /* ── User search ──────────────────────────────────────────────────────*/
+  // A slower, older search must not reopen the dropdown over a newer query.
+  let searchCtrl = null;
+
   async function onSearchInput() {
+    searchCtrl?.abort();
+    searchCtrl = null;
     const q = searchInput.value.trim();
     if (q.length < 2) { closeSearch(); return; }
+
+    const ctrl = searchCtrl = new AbortController();
     try {
-      const res = await API.searchUsers(q);
+      const res = await API.searchUsers(q, ctrl.signal);
+      if (ctrl !== searchCtrl) return;
       renderSearchResults(res.users ?? []);
     } catch (err) {
+      if (ctrl !== searchCtrl || err.name === 'AbortError') return;
       showToast(`Search error: ${err.message}`, 'error');
     }
   }
@@ -601,8 +621,21 @@
 
   /* ── User selected ────────────────────────────────────────────────────*/
   function onUserSelected(user) {
+    const switched = user.id !== selectedUser?.id;
     selectedUser = user;
+    searchCtrl?.abort();
+    searchCtrl = null;
     closeSearch();
+
+    // Never show the previous user's events under the new profile while loading.
+    // Filters belong to the user being investigated, so they reset here and only here.
+    if (switched) {
+      currentEvents = [];
+      Timeline.clear();
+      EventTable.clear();
+      resetFilterState();
+      updateStatCards(currentEvents);
+    }
     searchInput.value = `${user.displayName} (${user.userPrincipalName})`;
     searchInput.blur();
 
@@ -634,9 +667,17 @@
   }
 
   /* ── Load timeline ────────────────────────────────────────────────────*/
+  // Only the most recent load may touch the screen: switching user, range or the
+  // non-interactive toggle aborts the request in flight.
+  let loadCtrl = null;
+
   async function loadTimeline(forceRefresh) {
     if (!selectedUser) return;
     const days = parseInt(daysSelect.value, 10) || 30;
+
+    loadCtrl?.abort();
+    const ctrl = loadCtrl = new AbortController();
+    const isCurrent = () => ctrl === loadCtrl;
 
     // A refresh of the same view keeps the operator's zoom; a new user or range
     // does not, because the old window would be meaningless.
@@ -660,11 +701,14 @@
     try {
       const res = await API.getTimeline(selectedUser.id, days, {
         refresh: forceRefresh,
-        nonInteractive
+        nonInteractive,
+        signal: ctrl.signal
       });
+      if (!isCurrent()) return;
       currentEvents = res.events ?? [];
 
-      clearAllFilters();
+      // Filters are kept across refresh and range changes; Timeline.load applies
+      // them in a single rebuild.
       updateStatCards(currentEvents);
       updateDataSource(res);
 
@@ -674,7 +718,7 @@
       const notes = [...(res.warnings ?? [])];
 
       if (currentEvents.length === 0) {
-        Timeline.clear();
+        Timeline.clear({ keepFilters: true });
         EventTable.clear();
         notes.unshift('No events found for this user in the selected period.');
       } else {
@@ -684,12 +728,17 @@
 
       if (notes.length) showBanner(notes, res.complete === false ? 'error' : 'warning');
     } catch (err) {
+      if (!isCurrent() || err.name === 'AbortError') return;
       showBanner(`Failed to load timeline: ${err.message}`, 'error');
     } finally {
-      hideLoading();
-      statCards.classList.remove('skeleton-loading');
-      timelineWrap.classList.remove('skeleton-loading');
-      tableWrap.classList.remove('skeleton-loading');
+      // A superseded load leaves the spinner and skeleton to the one that replaced it.
+      if (isCurrent()) {
+        loadCtrl = null;
+        hideLoading();
+        statCards.classList.remove('skeleton-loading');
+        timelineWrap.classList.remove('skeleton-loading');
+        tableWrap.classList.remove('skeleton-loading');
+      }
     }
   }
 

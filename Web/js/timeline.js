@@ -84,7 +84,7 @@ const Timeline = (() => {
   }
 
   function buildItemContent(ev) {
-    return `<i class="bi ${ev.icon}" style="color:${ev.color}"></i>`;
+    return `<i class="bi ${esc(ev.icon)}" style="color:${esc(ev.color)}"></i>`;
   }
 
   function buildTooltip(ev) {
@@ -676,12 +676,23 @@ const Timeline = (() => {
   function setTextFilter(text)       { if (tl) { textFilter = (text ?? '').trim().toLowerCase(); applyItems(); } }
   function filterByCategories(active) { if (tl) { activeCats = active; applyItems(); } }
 
-  function clear() {
+  // Sets every filter at once so a reset costs one rebuild instead of three.
+  function setFilters({ statuses = null, text = '', categories = null } = {}) {
+    if (!tl) return;
+    statusFilter = statuses;
+    textFilter   = (text ?? '').trim().toLowerCase();
+    activeCats   = categories;
+    applyItems();
+  }
+
+  function clear({ keepFilters = false } = {}) {
     if (items) items.clear();
     allEvents    = [];
-    statusFilter = null;
-    textFilter   = '';
-    activeCats   = null;
+    if (!keepFilters) {
+      statusFilter = null;
+      textFilter   = '';
+      activeCats   = null;
+    }
     shadeIds     = [];
     shadeSig     = '';
     lastBuckets  = [];
@@ -730,7 +741,7 @@ const Timeline = (() => {
 
   return {
     init, load, clear, fit, redraw, focus, selectOffset, getEvents,
-    setStatusFilter, setTextFilter, filterByCategories, visibleEvents,
+    setStatusFilter, setTextFilter, filterByCategories, setFilters, visibleEvents,
     // Exposed for the headless UI checks — pure, no DOM.
     computeBuckets, computeOffHours, computeSessions, computeSeverity, worstStatus
   };
