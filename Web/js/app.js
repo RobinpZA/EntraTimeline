@@ -756,7 +756,7 @@
       card.classList.toggle('active',   hasData && activeCategories.includes(cat));
       card.classList.toggle('inactive', hasData && !activeCategories.includes(cat));
       card.setAttribute('aria-pressed', String(activeCategories.includes(cat)));
-      card.setAttribute('aria-label', `${cat}: ${n} events`);
+      card.setAttribute('aria-label', `${card.querySelector('.stat-label')?.textContent ?? cat}: ${n} events`);
     });
   }
 

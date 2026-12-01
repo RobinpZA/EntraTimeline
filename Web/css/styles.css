@@ -163,7 +163,7 @@ body { display: flex; flex-direction: column; }
 .search-result-item .user-upn  { font-size: 12px; color: var(--text-muted); font-family: var(--font-mono); }
 .search-result-item .user-meta { font-size: 11px; color: var(--text-sub); }
 .search-result-item .disabled-badge {
-  font-size: 10px; padding: 2px 6px;
+  font-size: 11px; padding: 2px 6px;
   background: var(--border-soft); border-radius: 10px;
   color: var(--error); margin-left: auto;
 }
@@ -1087,7 +1087,7 @@ body.resizing .vis-item { pointer-events: none; }
    since those policies log a result without ever having blocked anything. */
 .ca-state {
   flex: none;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 500;
   text-transform: uppercase;
   letter-spacing: .03em;
@@ -1425,7 +1425,7 @@ kbd {
   border-radius: 9px;
   background: var(--bg-card);
   color: var(--text-sub);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
 }
 
@@ -1491,7 +1491,29 @@ kbd {
 
 /* ── Responsive ────────────────────────────────────────────────────────── */
 @media (max-width: 1100px) {
-  .stat-card .stat-label { display: none; }
+  /* Icon + count only; the label stays for screen readers. */
+  .stat-card .stat-label {
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip-path: inset(50%); white-space: nowrap;
+  }
+}
+
+/* Narrow windows (a docked RDS session, a split screen): the header must
+   shrink, not push the tenant and menu off the edge. Search gives way first,
+   then the brand text, then the tenant name. */
+.header-search   { min-width: 0; }
+.header-controls { flex-shrink: 0; }
+@media (max-width: 900px) {
+  .header-brand { min-width: 0; }
+  .header-brand span { display: none; }
+  .tenant-pill { max-width: 160px; }
+}
+@media (max-width: 600px) {
+  .app-header { gap: 8px; padding: 0 10px; }
+  #shortcuts-btn { display: none; }   /* still on "?"; the UTC badge stays */
+  .tenant-pill { padding: 6px 8px; }
+  .tenant-pill span { display: none; }
+  .search-input { padding-left: 28px; }
 }
 @media (max-width: 900px) {
   .detail-panel { position: fixed; right: 0; top: var(--header-h); bottom: 0; z-index: 300; box-shadow: var(--shadow-lg); }
@@ -1548,6 +1570,12 @@ kbd {
   .stat-label, .stat-icon { color: #444 !important; }
   .stat-icon { display: none !important; }
   .stat-card.inactive, .stat-card.no-data { display: none !important; }
+  /* Paper is narrower than the 1100px chip breakpoint; labels must come back. */
+  .stat-card .stat-label {
+    position: static !important; width: auto !important; height: auto !important;
+    clip-path: none !important; overflow: visible !important; color: #444 !important;
+  }
+  .stat-card { gap: 4pt; }
 
   /* id beats .hidden, so the table prints even from the timeline view */
   #table-wrap {
