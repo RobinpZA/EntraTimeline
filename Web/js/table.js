@@ -11,6 +11,8 @@ const EventTable = (() => {
   let sortDir    = -1;          // -1 newest first
   let rendered   = [];
 
+  const CAT_LABELS = { SignIn: 'Sign-in', Audit: 'Directory change', CA: 'Conditional Access', Risk: 'Risk', Provisioning: 'Provisioning' };
+
   // Rows are capped because a 5,000-row table is slow to build and useless to
   // read; the count line says what is being held back.
   const MAX_ROWS = 500;
@@ -90,7 +92,7 @@ const EventTable = (() => {
     const body = rendered.map(e => `
       <tr data-id="${esc(e.id)}" tabindex="0">
         <td class="mono nowrap">${esc(formatDateShort(e.timestamp))}</td>
-        <td><span class="cat-chip cat-chip-${esc(e.category)}">${esc(e.category)}</span></td>
+        <td><span class="cat-chip cat-chip-${esc(e.category)}">${esc(CAT_LABELS[e.category] ?? e.category)}</span></td>
         <td class="cell-title"><i class="bi ${esc(e.icon)}" style="color:${esc(e.color)}"></i> ${esc(e.title)}</td>
         <td>${statusBadge(e.status)}</td>
         <td class="cell-summary">${esc(e.summary ?? '')}</td>
