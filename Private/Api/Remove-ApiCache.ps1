@@ -30,7 +30,9 @@ function Remove-ApiCache {
         $cacheDir = Join-Path $script:CacheRoot $safe
         $removed  = 0
         if (Test-Path $cacheDir) {
-            $files = Get-ChildItem -Path $cacheDir -Filter '*.json' -ErrorAction SilentlyContinue
+            # .json covers legacy plaintext caches written before encryption
+            $files = Get-ChildItem -Path $cacheDir -File -ErrorAction SilentlyContinue |
+                Where-Object { $_.Extension -in '.dat', '.json' }
             foreach ($f in $files) {
                 Remove-Item $f.FullName -Force -ErrorAction SilentlyContinue
                 $removed++
